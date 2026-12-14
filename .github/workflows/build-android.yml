@@ -25,35 +25,39 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
+
+      - name: Verify Node.js
+        run: |
+          node -v
+          npm -v
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK Packages
+      - name: Install Android SDK
         run: |
           sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           yes | sdkmanager --licenses
 
-      - name: Find and Extract Game ZIP
+      - name: Find and Extract Game
         run: |
           ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "لم يتم العثور على ملف ZIP داخل المستودع"
+            echo "Game ZIP not found"
             exit 1
           fi
 
-          echo "تم العثور على الملف: $ZIP_FILE"
           mkdir -p project
           unzip -q "$ZIP_FILE" -d project
 
-      - name: Locate Project Folder
+      - name: Locate Game Project
         run: |
           PACKAGE_FILE=$(find project -name package.json -print -quit)
 
           if [ -z "$PACKAGE_FILE" ]; then
-            echo "لم يتم العثور على package.json"
+            echo "package.json not found"
             exit 1
           fi
 
@@ -64,21 +68,30 @@ jobs:
           test -f "$PROJECT_DIR/www/index.html"
 
       - name: Install Dependencies
-        working-directory: .
-        run: npm --prefix "$PROJECT_DIR" install --no-audit --no-fund
+        run: |
+          cd "$PROJECT_DIR"
+          npm install --no-audit --no-fund
 
-      - name: Add Android Platform
-        run: npx --prefix "$PROJECT_DIR" cap add android
+      - name: Add Android
+        run: |
+          cd "$PROJECT_DIR"
+          npx cap add android
 
-      - name: Sync Capacitor
-        run: npx --prefix "$PROJECT_DIR" cap sync android
+      - name: Sync Android
+        run: |
+          cd "$PROJECT_DIR"
+          npx cap sync android
 
       - name: Build APK
-        working-directory: .
         run: |
           cd "$PROJECT_DIR/android"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK
+        run: |
+          test -f "$PROJECT_DIR/android/app/build/outputs/apk/debug/app-debug.apk"
+          ls -lh "$PROJECT_DIR/android/app/build/outputs/apk/debug/app-debug.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
