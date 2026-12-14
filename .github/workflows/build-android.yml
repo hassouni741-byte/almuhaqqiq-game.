@@ -35,47 +35,55 @@ jobs:
           sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           yes | sdkmanager --licenses
 
-      - name: Extract Game Project
+      - name: Find and Extract Game ZIP
         run: |
-          if [ ! -f "almuhaqqiq_android_ready_v2.4.zip" ]; then
-            echo "Game ZIP file not found!"
+          ZIP_FILE=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "لم يتم العثور على ملف ZIP داخل المستودع"
             exit 1
           fi
-          unzip -q almuhaqqiq_android_ready_v2.4.zip -d project
 
-      - name: Check Project Files
+          echo "تم العثور على الملف: $ZIP_FILE"
+          mkdir -p project
+          unzip -q "$ZIP_FILE" -d project
+
+      - name: Locate Project Folder
         run: |
-          test -f project/almuhaqqiq_android_ready/package.json
-          test -f project/almuhaqqiq_android_ready/capacitor.config.json
-          test -f project/almuhaqqiq_android_ready/www/index.html
+          PACKAGE_FILE=$(find project -name package.json -print -quit)
+
+          if [ -z "$PACKAGE_FILE" ]; then
+            echo "لم يتم العثور على package.json"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PACKAGE_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          test -f "$PROJECT_DIR/capacitor.config.json"
+          test -f "$PROJECT_DIR/www/index.html"
 
       - name: Install Dependencies
-        working-directory: project/almuhaqqiq_android_ready
-        run: npm install --no-audit --no-fund
+        working-directory: .
+        run: npm --prefix "$PROJECT_DIR" install --no-audit --no-fund
 
       - name: Add Android Platform
-        working-directory: project/almuhaqqiq_android_ready
-        run: npx cap add android
+        run: npx --prefix "$PROJECT_DIR" cap add android
 
       - name: Sync Capacitor
-        working-directory: project/almuhaqqiq_android_ready
-        run: npx cap sync android
+        run: npx --prefix "$PROJECT_DIR" cap sync android
 
       - name: Build APK
-        working-directory: project/almuhaqqiq_android_ready/android
+        working-directory: .
         run: |
+          cd "$PROJECT_DIR/android"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-
-      - name: Verify APK
-        run: |
-          test -f project/almuhaqqiq_android_ready/android/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh project/almuhaqqiq_android_ready/android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: almuhaqqiq-apk
-          path: project/almuhaqqiq_android_ready/android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
