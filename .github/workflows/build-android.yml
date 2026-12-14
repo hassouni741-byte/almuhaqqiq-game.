@@ -1,3 +1,4 @@
+
 name: Build Almuhaqqiq APK
 
 on:
@@ -12,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Download Project
+      - name: Checkout Project
         uses: actions/checkout@v4
 
       - name: Setup Java
@@ -25,24 +26,32 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: project/almuhaqqiq_android_ready/package-lock.json
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK Packages
         run: |
           sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           yes | sdkmanager --licenses
 
-      - name: Extract Game
+      - name: Extract Game Project
         run: |
+          if [ ! -f "almuhaqqiq_android_ready_v2.4.zip" ]; then
+            echo "Game ZIP file not found!"
+            exit 1
+          fi
           unzip -q almuhaqqiq_android_ready_v2.4.zip -d project
+
+      - name: Check Project Files
+        run: |
+          test -f project/almuhaqqiq_android_ready/package.json
+          test -f project/almuhaqqiq_android_ready/capacitor.config.json
+          test -f project/almuhaqqiq_android_ready/www/index.html
 
       - name: Install Dependencies
         working-directory: project/almuhaqqiq_android_ready
-        run: npm install
+        run: npm install --no-audit --no-fund
 
       - name: Add Android Platform
         working-directory: project/almuhaqqiq_android_ready
@@ -56,7 +65,12 @@ jobs:
         working-directory: project/almuhaqqiq_android_ready/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK
+        run: |
+          test -f project/almuhaqqiq_android_ready/android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh project/almuhaqqiq_android_ready/android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
